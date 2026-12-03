@@ -2,8 +2,6 @@
 
 **AgriLink** is a local, prototype **machine-learning + Streamlit** platform for agricultural decision support. It combines **crop production**, **mandi prices**, **retail store demand**, and **inventory backorder risk**, then applies transparent rule-based integration. Predictions are historical-data estimates for human review—not guarantees, profit advice, or autonomous recommendations.
 
-> **Start here:** read **`AGENTS.md`**, this `README.md`, **`PROGRESS.md`**, and **`TASKS.md`** before development. The future AI agent must also inspect relevant source code. Current verified state, known bugs, and exact next task are in `PROGRESS.md` / `TASKS.md`.
-
 ## Problem statement
 
 Agricultural and agri-business decisions are split across field-production data, mandi price series, retail demand, and supply-chain inventory. Users need a consistent local way to estimate outcomes, inspect history, see model validation, and understand simple decision signals without assuming unverified links across datasets. AgriLink provides four independent models and two rule-based integrated workflows, while explicitly documenting data limitations.
