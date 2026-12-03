@@ -1,19 +1,114 @@
-# Python
+
+# ==========================================
+# AGRILINK - GIT IGNORE
+# ==========================================
+
+
+# 1. PYTHON ENVIRONMENT
 .venv/
 venv/
+env/
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Secrets (never commit)
+
+# 2. SECRETS AND CREDENTIALS
 .env
-config/database_config.py
+.env.*
+!.env.example
+
 .streamlit/secrets.toml
+config/database_config.py
 
-# macOS
-.DS_Store
+secrets/
+credentials/
 
-# Raw mandi CSVs are about 6.5 GB. Download them separately (see README).
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Private keys and credential files
+*secret*
+*credential*
+*password*
+*token*
+
+
+# 3. PRIVATE DOCUMENTATION
+# Only README.md is allowed on GitHub
+*.md
+!README.md
+!readme.md
+
+# Agent instructions and private working files
+.agents/
+AGENTS.md
+agent.md
+
+# Other private planning files
+PROGRESS.md
+TASKS.md
+future.md
+MYSQL_SETUP.md
+
+
+# 4. LARGE RAW DATASETS
+# Mandi raw CSV files (~6.5 GB)
 data/raw/mandi/*.csv
-
 data/raw/mandi/csv/
+
+# General temporary data
+data/temp/
+data/tmp/
+
+
+# 5. MODEL FILES
+# Ignore generated trained models
+*.pkl
+*.joblib
+
+
+# 6. LOGS
+*.log
+logs/
+
+
+# 7. MACOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+
+# 8. IDE AND EDITOR FILES
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+
+# 9. JUPYTER
+.ipynb_checkpoints/
+
+
+# 10. TEST AND COVERAGE OUTPUT
+.coverage
+htmlcov/
+.tox/
+
+
+# 11. BUILD AND DISTRIBUTION
+build/
+dist/
+*.egg-info/
+
+
+# 12. TEMPORARY FILES
+*.tmp
+*.bak
+*.orig

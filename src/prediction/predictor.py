@@ -13,8 +13,8 @@ QUINTALS_PER_TONNE = 10  # 1 tonne = 10 quintals
 
 
 def predict_farmer_production(model_bundle: dict, *, year_start: int, state_name: str,
-                            district_name: str, crop_name: str, season: str,
-                            area: float) -> float:
+                              district_name: str, crop_name: str, season: str,
+                              area: float) -> float:
     """Predicted production in tonnes for one state/district/crop/season/year/area."""
     X = pd.DataFrame([{
         "year_start": int(year_start), "state_name": state_name,
@@ -113,3 +113,48 @@ def stock_gap(demand: float, stock: int, ordered: int) -> tuple[int, float]:
     """
     available = max(0, int(stock) + int(ordered))
     return available, max(0.0, demand - available)
+
+
+TREND_ANCHOR_YEAR = 2022   # the model's estimate is treated as the 2022 level
+
+
+def _trend_from_history(h: pd.DataFrame, year: int, min_years: int = 5):
+    """Fit yield (production / area) against starting year on the rows in h.
+    Returns (factor vs the 2022 level, slope) or None when there is not enough usable history."""
+    h = h[(h["area"] > 0) & (h["production"] > 0)]
+    if h["year_start"].nunique() < min_years:
+        return None
+    grouped = h.groupby("year_start")[["production", "area"]].sum()
+    x = grouped.index.astype(float).to_numpy()
+    y = (grouped["production"] / grouped["area"]).to_numpy()   # tonnes per hectare for each year
+    slope, intercept = np.polyfit(x, y, 1)
+    anchor = intercept + slope * TREND_ANCHOR_YEAR
+    if anchor <= 0:
+        return None
+    factor = float(np.clip((intercept + slope * year) / anchor, 0.5, 2.0))
+    return factor, slope
+
+
+def yield_trend_factor(history: pd.DataFrame, state: str, district: str, crop: str,
+                       season: str, year: int):
+    """Year adjustment from yield history (tonnes per hectare), trying the most local level first.
+
+    1. the district's own history for this crop and season,
+    2. the state's history for this crop and season,
+    3. all states for this crop and season.
+    The factor is the trend's value in `year` divided by its value in 2022, clipped to 0.5-2.0.
+    Returns (factor, explanation).
+    """
+    base = history[(history["crop_name"] == crop) & (history["season"] == season)]
+    levels = [
+        ("district", base[(base["state_name"] == state) & (base["district_name"] == district)]),
+        ("state", base[base["state_name"] == state]),
+        ("all states", base),
+    ]
+    for label, h in levels:
+        result = _trend_from_history(h, year)
+        if result is not None:
+            factor, slope = result
+            direction = "rising" if slope > 0 else "falling"
+            return factor, f"{label} yield trend, {direction} {abs(slope):.3f} t/ha per year"
+    return 1.0, "not enough yearly history for this crop and season, so no year adjustment"

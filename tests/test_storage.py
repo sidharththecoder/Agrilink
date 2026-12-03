@@ -8,13 +8,43 @@ import importlib.util
 import os
 import re
 import sqlite3
+import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 from src.database.queries import LATEST_PREDICTIONS, SAVE_MODEL_RUN, SAVE_PREDICTION
 from src.database.records import rows_to_predictions
 
 SCHEMA = Path(__file__).resolve().parents[1] / "database" / "schema.sql"
+
+
+@contextmanager
+def isolated_environment(mysql):
+    """Temporarily remove real credential sources; yield an empty temp directory.
+
+    No real ``.env`` file is read, copied or modified. Fake values used by the
+    tests are written only to a temporary file and deleted on exit.
+    """
+    saved = {key: os.environ.get(key) for key in mysql.ENV_NAMES}
+    saved_path = mysql.ENV_PATH
+    saved_loader = mysql._load_config_module
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            for key in saved:
+                os.environ.pop(key, None)
+            mysql.ENV_PATH = Path(tmp) / ".env"
+            mysql._load_config_module = lambda: None
+            mysql.load_environment()
+            yield Path(tmp)
+        finally:
+            mysql.ENV_PATH = saved_path
+            mysql._load_config_module = saved_loader
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 def sqlite_schema():
@@ -90,13 +120,56 @@ class StorageTests(unittest.TestCase):
         count = self.db.execute("SELECT COUNT(*) FROM model_runs").fetchone()[0]
         self.assertEqual(count, 1)
 
+
+
+class EnvironmentTests(unittest.TestCase):
+    """Credential loading tests using synthetic values only."""
+
     @unittest.skipUnless(importlib.util.find_spec("sqlalchemy"), "needs SQLAlchemy (in requirements.txt)")
     def test_storage_is_off_without_credentials(self):
         from src.database import mysql
-        for key in ("MYSQL_HOST", "MYSQL_USER", "MYSQL_DATABASE"):
-            os.environ.pop(key, None)
-        self.assertFalse(mysql.is_configured())
-        self.assertEqual(mysql.get_latest_predictions("farmer"), [])
+        with isolated_environment(mysql):
+            self.assertFalse(mysql.is_configured())
+            self.assertIn("MYSQL_PASSWORD", mysql.missing_settings())
+            self.assertEqual(mysql.get_latest_predictions("farmer"), [])
+
+    @unittest.skipUnless(importlib.util.find_spec("sqlalchemy"), "needs SQLAlchemy (in requirements.txt)")
+    def test_dotenv_credentials_are_loaded(self):
+        from src.database import mysql
+        with isolated_environment(mysql) as tmp:
+            (tmp / ".env").write_text(
+                "MYSQL_HOST=db.test.invalid\nMYSQL_PORT=3306\n"
+                "MYSQL_USER=test_user\n"
+                "MYSQL_PASSWORD=fake_value_for_tests_only\n"
+                "MYSQL_DATABASE=agrilink_test\n"
+            )
+            mysql.load_environment()
+            settings = mysql.get_settings()
+            self.assertEqual(settings["host"], "db.test.invalid")
+            self.assertEqual(settings["user"], "test_user")
+            self.assertEqual(settings["database"], "agrilink_test")
+            self.assertTrue(mysql.is_configured())
+
+    @unittest.skipUnless(importlib.util.find_spec("sqlalchemy"), "needs SQLAlchemy (in requirements.txt)")
+    def test_placeholder_password_is_rejected(self):
+        from src.database import mysql
+        with isolated_environment(mysql) as tmp:
+            (tmp / ".env").write_text(
+                "MYSQL_HOST=db.test.invalid\nMYSQL_USER=test_user\n"
+                "MYSQL_PASSWORD=your_mysql_password\nMYSQL_DATABASE=agrilink_test\n"
+            )
+            mysql.load_environment()
+            self.assertFalse(mysql.is_configured())
+            self.assertEqual(mysql.missing_settings(), ["MYSQL_PASSWORD"])
+
+    @unittest.skipUnless(importlib.util.find_spec("sqlalchemy"), "needs SQLAlchemy (in requirements.txt)")
+    def test_environment_overrides_dotenv(self):
+        from src.database import mysql
+        with isolated_environment(mysql) as tmp:
+            (tmp / ".env").write_text("MYSQL_HOST=from_dotenv.test.invalid\n")
+            mysql.load_environment()
+            os.environ["MYSQL_HOST"] = "from_environment.test.invalid"
+            self.assertEqual(mysql.get_settings()["host"], "from_environment.test.invalid")
 
 
 if __name__ == "__main__":
